@@ -15,15 +15,23 @@ public class RouteValidator {
 
     /**
      * Whitelist of public endpoints that bypass perimeter JWT validation.
+     * Task 4.2 additions: /api/v1/parcels/quote, /api/v1/webhooks/demo-receiver.
      */
     public static final List<String> OPEN_API_ENDPOINTS = List.of(
             "/api/v1/auth/login",
             "/api/v1/auth/register",
+            "/api/v1/auth/oauth/token",
             "/api/v1/auth/refresh",
             "/api/v1/auth/google",
             "/api/v1/auth/apple",
             "/api/v1/auth/facebook",
+            "/api/v1/parcels/quote",
             "/api/v1/parcels/track",
+            "/api/v1/public/zones",
+            "/api/v1/webhooks/demo-receiver",
+            "/ws-swiftdrop",
+            "/api/v1/parcels/quote",
+            "/api/v1/webhooks/demo-receiver",
             "/actuator/health",
             "/actuator/info",
             "/v3/api-docs",
@@ -35,6 +43,7 @@ public class RouteValidator {
      */
     public Predicate<ServerHttpRequest> isSecured = request -> {
         String path = request.getPath().pathWithinApplication().value();
-        return OPEN_API_ENDPOINTS.stream().noneMatch(path::startsWith);
+        return OPEN_API_ENDPOINTS.stream()
+                .noneMatch(endpoint -> path.equals(endpoint) || path.startsWith(endpoint + "/"));
     };
 }

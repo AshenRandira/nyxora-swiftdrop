@@ -6,6 +6,11 @@ spring:
     name: api-gateway
   cloud:
     gateway:
+      # Backend services also protect direct development access with CORS.
+      # Keep a single edge-owned header when their responses pass through here;
+      # browsers reject comma-joined duplicate Access-Control-Allow-* values.
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin RETAIN_FIRST
       globalcors:
         cors-configurations:
           '[/**]':
@@ -33,7 +38,7 @@ spring:
         - id: parcel-service-route
           uri: ${PARCEL_SERVICE_URL:http://localhost:8082}
           predicates:
-            - Path=/api/v1/parcels/**,/api/v1/pricing/**,/api/v1/zones/**,/api/v1/couriers/**
+            - Path=/api/v1/parcels/**,/api/v1/pricing/**,/api/v1/zones/**,/api/v1/couriers/**,/api/v1/public/**
 
         # Route 3: Notification Webhook Service (Port 8083 - Prepared)
         - id: notification-service-route
@@ -41,9 +46,39 @@ spring:
           predicates:
             - Path=/api/v1/notifications/**,/api/v1/webhooks/**
 
+        # Route 4: AI Assistant Service (Port 8084)
+        # Remains secured by the gateway's default authentication filter.
+        - id: ai-assistant-service-route
+          uri: ${AI_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/ai/**
+
+        # Route 5: Parcel Service WebSocket Route (Port 8082 - Task 4.4 Member 7)
+        - id: parcel-service-websocket-route
+          uri: ${PARCEL_SERVICE_WS_URL:ws://localhost:8082}
+          predicates:
+            - Path=/ws-swiftdrop/**
+            - Header=Upgrade, (?i)websocket
+
+        # Route 6: Parcel Service SockJS HTTP Handshake & Fallback Route (Task 4.4 Member 7)
+        - id: parcel-service-sockjs-route
+          uri: ${PARCEL_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/ws-swiftdrop/**
+
+        # Route 6: AI Assistant Service (Port 8084 - Task 4.1)
+        - id: ai-service-route
+          uri: ${AI_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/ai/**
+
 app:
   jwt:
     secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  gateway:
+    # Sent downstream as X-Gateway-Secret; parcel-service only trusts identity headers carrying it.
+    # Must match parcel-service's GATEWAY_SHARED_SECRET. Override outside local development.
+    shared-secret: ${GATEWAY_SHARED_SECRET:dev-gateway-shared-secret-change-me}
 
 management:
   endpoints:

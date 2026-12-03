@@ -1,7 +1,6 @@
 package com.nyxora.swiftdrop.auth.service.impl;
 
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
+import com.nyxora.swiftdrop.auth.security.oauth.GoogleTokenVerifier;
 import com.nyxora.swiftdrop.auth.config.JwtProperties;
 import com.nyxora.swiftdrop.auth.dto.SocialUserProfile;
 import com.nyxora.swiftdrop.auth.dto.request.*;
@@ -26,6 +25,7 @@ import com.nyxora.swiftdrop.auth.security.oauth.AppleIdTokenVerifier;
 import com.nyxora.swiftdrop.auth.security.oauth.FacebookClient;
 import com.nyxora.swiftdrop.auth.service.AuthService;
 import com.nyxora.swiftdrop.auth.service.RefreshTokenService;
+import com.nyxora.swiftdrop.common.security.util.PiiMaskingUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -54,7 +54,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final JwtProperties jwtProperties;
-    private final GoogleIdTokenVerifier googleIdTokenVerifier;
+    private final GoogleTokenVerifier googleTokenVerifier;
     private final AppleIdTokenVerifier appleIdTokenVerifier;
     private final FacebookClient facebookClient;
 
@@ -63,7 +63,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse registerCustomer(CustomerRegisterRequest request) {
-        log.info("[AuthService] Processing customer registration for email: {}", request.email());
+        log.info("[AuthService] Processing customer registration for email: {}", PiiMaskingUtil.maskEmail(request.email()));
 
         if (userRepository.existsByEmail(request.email())) {
             throw new EmailAlreadyExistsException(request.email());
@@ -103,7 +103,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public RegistrationResponse registerMerchant(MerchantRegisterRequest request) {
         log.info("[AuthService] Processing merchant registration for email: {}, business: {}",
-                request.email(), request.businessName());
+                PiiMaskingUtil.maskEmail(request.email()), request.businessName());
 
         if (userRepository.existsByEmail(request.email())) {
             throw new EmailAlreadyExistsException(request.email());
@@ -159,7 +159,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public RegistrationResponse registerCourier(CourierRegisterRequest request) {
         log.info("[AuthService] Processing courier registration for email: {}, vehicle: {}",
-                request.email(), request.vehicleType());
+                PiiMaskingUtil.maskEmail(request.email()), request.vehicleType());
 
         if (userRepository.existsByEmail(request.email())) {
             throw new EmailAlreadyExistsException(request.email());
@@ -207,7 +207,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        log.info("[AuthService] Attempting login for email: {}", request.email());
+        log.info("[AuthService] Attempting login for email: {}", PiiMaskingUtil.maskEmail(request.email()));
 
         Authentication authentication;
         try {
@@ -218,7 +218,7 @@ public class AuthServiceImpl implements AuthService {
                     )
             );
         } catch (BadCredentialsException e) {
-            log.warn("[AuthService] Authentication failed for email: {}", request.email());
+            log.warn("[AuthService] Authentication failed for email: {}", PiiMaskingUtil.maskEmail(request.email()));
             throw new BadCredentialsException("Invalid email or password.");
         }
 
@@ -226,26 +226,42 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password."));
 
         if (user.getStatus() == UserStatus.PENDING_APPROVAL) {
-            log.warn("[AuthService] Login denied - account pending approval for: {}", user.getEmail());
+            log.warn("[AuthService] Login denied - account pending approval for: {}", PiiMaskingUtil.maskEmail(user.getEmail()));
             throw new AccountPendingApprovalException(
                     "Your account is currently awaiting administrator review and approval."
             );
         }
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            log.warn("[AuthService] Login denied - account suspended for: {}", user.getEmail());
+            log.warn("[AuthService] Login denied - account suspended for: {}", PiiMaskingUtil.maskEmail(user.getEmail()));
             throw new AccountSuspendedException(
                     "Your account has been suspended by an administrator. Please contact support."
             );
         }
 
         if (user.getStatus() == UserStatus.REJECTED) {
-            log.warn("[AuthService] Login denied - account application rejected for: {}", user.getEmail());
+            log.warn("[AuthService] Login denied - account application rejected for: {}", PiiMaskingUtil.maskEmail(user.getEmail()));
             String reason = user.getStatusReason() != null ? user.getStatusReason() : "Application rejected by administrator.";
             throw new AccountRejectedException("Your account application was rejected. Reason: " + reason);
         }
 
-        UserPrincipal principal = (UserPrincipal) authentication.getPrincipal();
+        // Task 2.5 — embed courierId / merchantId into JWT so the Gateway can inject headers
+        UUID courierId = null;
+        UUID merchantId = null;
+        RoleName roleName = user.getRole().getName();
+        if (roleName == RoleName.ROLE_COURIER) {
+            courierId = courierRepository.findByUserId(user.getId())
+                    .map(Courier::getId)
+                    .orElse(null);
+        } else if (roleName == RoleName.ROLE_MERCHANT) {
+            merchantId = merchantRepository.findByUserId(user.getId())
+                    .map(Merchant::getId)
+                    .orElse(null);
+        }
+
+        UserPrincipal principal = (courierId != null || merchantId != null)
+                ? UserPrincipal.create(user, courierId, merchantId)
+                : (UserPrincipal) authentication.getPrincipal();
         String accessToken = jwtTokenProvider.generateAccessToken(principal);
         String refreshToken = refreshTokenService.createRefreshToken(user);
 
@@ -264,36 +280,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthResponse authenticateGoogle(GoogleAuthRequest request) {
         log.info("[AuthService] Processing Google OAuth 2.0 authentication");
-
-        GoogleIdToken googleIdToken;
-        try {
-            googleIdToken = googleIdTokenVerifier.verify(request.idToken());
-        } catch (Exception e) {
-            log.error("[AuthService] Exception while verifying Google ID token: {}", e.getMessage());
-            throw new BadCredentialsException("Failed to verify Google ID token.");
-        }
-
-        if (googleIdToken == null) {
-            log.warn("[AuthService] Google ID token is invalid or expired");
-            throw new BadCredentialsException("Google ID token is invalid or expired.");
-        }
-
-        GoogleIdToken.Payload payload = googleIdToken.getPayload();
-        Boolean emailVerified = payload.getEmailVerified();
-        if (!Boolean.TRUE.equals(emailVerified)) {
-            log.warn("[AuthService] Google ID token email is unverified for: {}", payload.getEmail());
-            throw new BadCredentialsException("Google email address is not verified.");
-        }
-
-        String email = payload.getEmail().toLowerCase().trim();
-        String googleSub = payload.getSubject();
-        String name = (String) payload.get("name");
-        if (name == null || name.trim().isEmpty()) {
-            name = email.split("@")[0]; // Fallback for missing name claim
-        }
-        final String resolvedFullName = name.trim();
-
-        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, googleSub, email, resolvedFullName);
+        SocialUserProfile profile = googleTokenVerifier.verify(request.idToken());
         return processSocialAuthentication(profile);
     }
 
@@ -327,11 +314,11 @@ public class AuthServiceImpl implements AuthService {
                         .map(existingUser -> {
                             if (existingUser.getProviderId() == null) {
                                 existingUser.setProviderId(profile.providerId());
-                                log.info("[AuthService] Linked {} providerId for existing user: {}", profile.provider(), profile.email());
+                                log.info("[AuthService] Linked {} providerId for existing user: {}", profile.provider(), PiiMaskingUtil.maskEmail(profile.email()));
                                 return userRepository.save(existingUser);
                             }
                             log.info("[AuthService] Authenticated existing user {} via {} without overwriting primary link ({})",
-                                    profile.email(), profile.provider(), existingUser.getAuthProvider());
+                                    PiiMaskingUtil.maskEmail(profile.email()), profile.provider(), existingUser.getAuthProvider());
                             return existingUser;
                         })
                         // Scenario C: Brand new user -> Auto-register as Customer
@@ -339,17 +326,17 @@ public class AuthServiceImpl implements AuthService {
 
         // State Machine validation (checks REJECTED alongside SUSPENDED and PENDING)
         if (user.getStatus() == UserStatus.PENDING_APPROVAL) {
-            log.warn("[AuthService] {} login denied - account pending approval for: {}", profile.provider(), user.getEmail());
+            log.warn("[AuthService] {} login denied - account pending approval for: {}", profile.provider(), PiiMaskingUtil.maskEmail(user.getEmail()));
             throw new AccountPendingApprovalException("Your account is currently awaiting administrator review and approval.");
         }
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            log.warn("[AuthService] {} login denied - account suspended for: {}", profile.provider(), user.getEmail());
+            log.warn("[AuthService] {} login denied - account suspended for: {}", profile.provider(), PiiMaskingUtil.maskEmail(user.getEmail()));
             throw new AccountSuspendedException("Your account has been suspended by an administrator. Please contact support.");
         }
 
         if (user.getStatus() == UserStatus.REJECTED) {
-            log.warn("[AuthService] {} login denied - account application rejected for: {}", profile.provider(), user.getEmail());
+            log.warn("[AuthService] {} login denied - account application rejected for: {}", profile.provider(), PiiMaskingUtil.maskEmail(user.getEmail()));
             String reason = user.getStatusReason() != null ? user.getStatusReason() : "Application rejected by administrator.";
             throw new AccountRejectedException("Your account application was rejected. Reason: " + reason);
         }
@@ -359,7 +346,7 @@ public class AuthServiceImpl implements AuthService {
         String refreshToken = refreshTokenService.createRefreshToken(user);
 
         log.info("[AuthService] Successfully authenticated {} user: {} with role: {}",
-                profile.provider(), user.getEmail(), user.getRole().getName());
+                profile.provider(), PiiMaskingUtil.maskEmail(user.getEmail()), user.getRole().getName());
 
         return AuthResponse.of(
                 accessToken,
@@ -373,7 +360,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private User autoRegisterSocialCustomer(SocialUserProfile profile) {
-        log.info("[AuthService] Auto-registering new customer via {} OAuth: {}", profile.provider(), profile.email());
+        log.info("[AuthService] Auto-registering new customer via {} OAuth: {}", profile.provider(), PiiMaskingUtil.maskEmail(profile.email()));
 
         Role customerRole = roleRepository.findByName(RoleName.ROLE_CUSTOMER)
                 .orElseThrow(() -> new ResourceNotFoundException("Role 'ROLE_CUSTOMER' not found"));
@@ -402,7 +389,19 @@ public class AuthServiceImpl implements AuthService {
             throw new AccountPendingApprovalException("User account is not currently active.");
         }
 
-        UserPrincipal principal = UserPrincipal.create(user);
+        // Task 2.5 — re-embed courier/merchant IDs on token refresh
+        UUID refreshCourierId = null;
+        UUID refreshMerchantId = null;
+        RoleName refreshRole = user.getRole().getName();
+        if (refreshRole == RoleName.ROLE_COURIER) {
+            refreshCourierId = courierRepository.findByUserId(user.getId())
+                    .map(Courier::getId).orElse(null);
+        } else if (refreshRole == RoleName.ROLE_MERCHANT) {
+            refreshMerchantId = merchantRepository.findByUserId(user.getId())
+                    .map(Merchant::getId).orElse(null);
+        }
+
+        UserPrincipal principal = UserPrincipal.create(user, refreshCourierId, refreshMerchantId);
         String newAccessToken = jwtTokenProvider.generateAccessToken(principal);
 
         return AuthResponse.of(

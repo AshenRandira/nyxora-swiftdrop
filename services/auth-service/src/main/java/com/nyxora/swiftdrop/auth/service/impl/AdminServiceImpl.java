@@ -4,6 +4,7 @@ import com.nyxora.swiftdrop.auth.dto.request.AdminDecisionRequest;
 import com.nyxora.swiftdrop.auth.dto.response.AdminDecisionResponse;
 import com.nyxora.swiftdrop.auth.dto.response.AdminUserDetailResponse;
 import com.nyxora.swiftdrop.auth.dto.response.AdminUserSummaryResponse;
+import com.nyxora.swiftdrop.auth.dto.response.AvailableCourierResponse;
 import com.nyxora.swiftdrop.auth.dto.response.PageResponse;
 import com.nyxora.swiftdrop.auth.entity.Courier;
 import com.nyxora.swiftdrop.auth.entity.Merchant;
@@ -16,13 +17,16 @@ import com.nyxora.swiftdrop.auth.repository.MerchantRepository;
 import com.nyxora.swiftdrop.auth.repository.UserRepository;
 import com.nyxora.swiftdrop.auth.service.AdminService;
 import com.nyxora.swiftdrop.auth.service.RefreshTokenService;
+import com.nyxora.swiftdrop.common.security.util.PiiMaskingUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -34,6 +38,7 @@ public class AdminServiceImpl implements AdminService {
     private final CourierRepository courierRepository;
     private final MerchantRepository merchantRepository;
     private final RefreshTokenService refreshTokenService;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional(readOnly = true)
@@ -92,8 +97,32 @@ public class AdminServiceImpl implements AdminService {
             });
         }
 
+        // If merchant is approved, auto-generate initial oauth credentials and webhook secret if missing
+        if (user.getRole().getName() == RoleName.ROLE_MERCHANT) {
+            merchantRepository.findByUserId(userId).ifPresent(merchant -> {
+                boolean updated = false;
+                if (merchant.getOauthClientId() == null || merchant.getOauthClientId().isBlank()) {
+                    merchant.setOauthClientId("mer_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
+                    updated = true;
+                }
+                if (merchant.getOauthClientSecretHash() == null || merchant.getOauthClientSecretHash().isBlank()) {
+                    String initialSecret = "cs_" + UUID.randomUUID().toString().replace("-", "");
+                    merchant.setOauthClientSecretHash(passwordEncoder.encode(initialSecret));
+                    updated = true;
+                }
+                if (merchant.getWebhookSecret() == null || merchant.getWebhookSecret().isBlank()) {
+                    merchant.setWebhookSecret("whsec_" + UUID.randomUUID().toString().replace("-", ""));
+                    updated = true;
+                }
+                if (updated) {
+                    merchantRepository.save(merchant);
+                    log.info("[AdminService] Initialized OAuth and webhook credentials for merchant: {}", merchant.getId());
+                }
+            });
+        }
+
         User savedUser = userRepository.save(user);
-        log.info("[AdminService] Successfully activated account for user: {}", savedUser.getEmail());
+        log.info("[AdminService] Successfully activated account for user: {}", PiiMaskingUtil.maskEmail(savedUser.getEmail()));
 
         return AdminDecisionResponse.of("User account approved and activated successfully.", savedUser);
     }
@@ -114,7 +143,8 @@ public class AdminServiceImpl implements AdminService {
         user.setStatusReason(request.reason().trim());
 
         User savedUser = userRepository.save(user);
-        log.info("[AdminService] Rejected application for user: {} with reason: {}", savedUser.getEmail(), request.reason());
+        log.info("[AdminService] Rejected application for user: {} with reason: {}",
+                PiiMaskingUtil.maskEmail(savedUser.getEmail()), request.reason());
 
         return AdminDecisionResponse.of("User account application rejected.", savedUser);
     }
@@ -158,6 +188,16 @@ public class AdminServiceImpl implements AdminService {
 
         User savedUser = userRepository.save(user);
         return AdminDecisionResponse.of("User account suspended successfully.", savedUser);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AvailableCourierResponse> getAvailableCouriers(Integer zoneId) {
+        log.info("[AdminService] Fetching available couriers for dispatch (zoneId: {})", zoneId);
+        List<Courier> couriers = courierRepository.findAvailableCouriersByZone(zoneId);
+        return couriers.stream()
+                .map(AvailableCourierResponse::fromEntity)
+                .toList();
     }
 }
 

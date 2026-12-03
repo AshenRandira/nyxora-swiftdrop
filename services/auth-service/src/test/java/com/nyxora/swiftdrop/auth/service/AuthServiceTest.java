@@ -1,7 +1,6 @@
 package com.nyxora.swiftdrop.auth.service;
 
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
+import com.nyxora.swiftdrop.auth.security.oauth.GoogleTokenVerifier;
 import com.nyxora.swiftdrop.auth.config.JwtProperties;
 import com.nyxora.swiftdrop.auth.dto.SocialUserProfile;
 import com.nyxora.swiftdrop.auth.dto.request.AppleAuthRequest;
@@ -11,6 +10,7 @@ import com.nyxora.swiftdrop.auth.dto.request.FacebookAuthRequest;
 import com.nyxora.swiftdrop.auth.dto.request.GoogleAuthRequest;
 import com.nyxora.swiftdrop.auth.dto.request.LoginRequest;
 import com.nyxora.swiftdrop.auth.dto.request.MerchantRegisterRequest;
+import com.nyxora.swiftdrop.auth.dto.request.RefreshTokenRequest;
 import com.nyxora.swiftdrop.auth.dto.response.AuthResponse;
 import com.nyxora.swiftdrop.auth.dto.response.RegistrationResponse;
 import com.nyxora.swiftdrop.auth.entity.Courier;
@@ -47,7 +47,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.io.IOException;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -87,7 +86,7 @@ class AuthServiceTest {
     private JwtProperties jwtProperties;
 
     @Mock
-    private GoogleIdTokenVerifier googleIdTokenVerifier;
+    private GoogleTokenVerifier googleTokenVerifier;
 
     @Mock
     private AppleIdTokenVerifier appleIdTokenVerifier;
@@ -109,19 +108,6 @@ class AuthServiceTest {
         courierRole = Role.builder().id(3).name(RoleName.ROLE_COURIER).build();
     }
 
-    private GoogleIdToken createMockGoogleIdToken(String email, String sub, String name, Boolean emailVerified) {
-        GoogleIdToken.Payload payload = new GoogleIdToken.Payload();
-        payload.setEmail(email);
-        payload.setSubject(sub);
-        payload.setEmailVerified(emailVerified);
-        if (name != null) {
-            payload.set("name", name);
-        }
-
-        GoogleIdToken idToken = mock(GoogleIdToken.class);
-        when(idToken.getPayload()).thenReturn(payload);
-        return idToken;
-    }
 
     @Test
     @DisplayName("Customer registration succeeds and returns active tokens immediately")
@@ -329,11 +315,11 @@ class AuthServiceTest {
 
     @Test
     @DisplayName("Google OAuth auto-registers a brand-new Customer and returns tokens")
-    void authenticateGoogle_NewCustomer_AutoRegistersAndReturnsTokens() throws Exception {
+    void authenticateGoogle_NewCustomer_AutoRegistersAndReturnsTokens() {
         GoogleAuthRequest request = new GoogleAuthRequest("valid-google-id-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("newcustomer@gmail.com", "google-sub-12345", "Kamal Perera", true);
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "google-sub-12345", "newcustomer@gmail.com", "Kamal Perera");
 
-        when(googleIdTokenVerifier.verify("valid-google-id-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("valid-google-id-token")).thenReturn(profile);
 
         when(userRepository.findByAuthProviderAndProviderId(AuthProvider.GOOGLE, "google-sub-12345"))
                 .thenReturn(Optional.empty());
@@ -382,11 +368,11 @@ class AuthServiceTest {
 
     @Test
     @DisplayName("Google OAuth logs in existing Google user directly")
-    void authenticateGoogle_ExistingGoogleUser_LogsInDirectly() throws Exception {
+    void authenticateGoogle_ExistingGoogleUser_LogsInDirectly() {
         GoogleAuthRequest request = new GoogleAuthRequest("valid-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("existing.google@gmail.com", "google-sub-existing", "Existing User", true);
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "google-sub-existing", "existing.google@gmail.com", "Existing User");
 
-        when(googleIdTokenVerifier.verify("valid-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("valid-token")).thenReturn(profile);
 
         User existingUser = User.builder()
                 .id(UUID.randomUUID())
@@ -414,11 +400,11 @@ class AuthServiceTest {
 
     @Test
     @DisplayName("Google OAuth links providerId to existing local user without overwriting password or authProvider")
-    void authenticateGoogle_ExistingLocalUser_LinksProviderIdAndPreservesPassword() throws Exception {
+    void authenticateGoogle_ExistingLocalUser_LinksProviderIdAndPreservesPassword() {
         GoogleAuthRequest request = new GoogleAuthRequest("valid-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("local.courier@swiftdrop.lk", "google-sub-link", "Local Courier", true);
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "google-sub-link", "local.courier@swiftdrop.lk", "Local Courier");
 
-        when(googleIdTokenVerifier.verify("valid-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("valid-token")).thenReturn(profile);
 
         User existingLocalUser = User.builder()
                 .id(UUID.randomUUID())
@@ -451,11 +437,11 @@ class AuthServiceTest {
 
     @Test
     @DisplayName("Google OAuth falls back to email prefix when name claim is missing or empty")
-    void authenticateGoogle_MissingName_FallsBackToEmailPrefix() throws Exception {
+    void authenticateGoogle_MissingName_FallsBackToEmailPrefix() {
         GoogleAuthRequest request = new GoogleAuthRequest("valid-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("anonymous.dev@gmail.com", "google-sub-anonymous", null, true);
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "google-sub-anonymous", "anonymous.dev@gmail.com", "anonymous.dev");
 
-        when(googleIdTokenVerifier.verify("valid-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("valid-token")).thenReturn(profile);
 
         when(userRepository.findByAuthProviderAndProviderId(AuthProvider.GOOGLE, "google-sub-anonymous"))
                 .thenReturn(Optional.empty());
@@ -475,41 +461,21 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Google OAuth throws BadCredentialsException when token verification returns null")
-    void authenticateGoogle_InvalidToken_ThrowsBadCredentialsException() throws Exception {
+    @DisplayName("Google OAuth throws BadCredentialsException when token verification fails")
+    void authenticateGoogle_InvalidToken_ThrowsBadCredentialsException() {
         GoogleAuthRequest request = new GoogleAuthRequest("invalid-id-token");
-        when(googleIdTokenVerifier.verify("invalid-id-token")).thenReturn(null);
-
-        assertThrows(BadCredentialsException.class, () -> authService.authenticateGoogle(request));
-    }
-
-    @Test
-    @DisplayName("Google OAuth throws BadCredentialsException when verification throws exception")
-    void authenticateGoogle_VerificationException_ThrowsBadCredentialsException() throws Exception {
-        GoogleAuthRequest request = new GoogleAuthRequest("corrupt-token");
-        when(googleIdTokenVerifier.verify("corrupt-token")).thenThrow(new IOException("Network error"));
-
-        assertThrows(BadCredentialsException.class, () -> authService.authenticateGoogle(request));
-    }
-
-    @Test
-    @DisplayName("Google OAuth throws BadCredentialsException when email is unverified")
-    void authenticateGoogle_UnverifiedEmail_ThrowsBadCredentialsException() throws Exception {
-        GoogleAuthRequest request = new GoogleAuthRequest("unverified-email-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("unverified@gmail.com", "google-sub-unverified", "Unverified User", false);
-
-        when(googleIdTokenVerifier.verify("unverified-email-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("invalid-id-token")).thenThrow(new BadCredentialsException("Google ID token is invalid or expired."));
 
         assertThrows(BadCredentialsException.class, () -> authService.authenticateGoogle(request));
     }
 
     @Test
     @DisplayName("Google OAuth throws AccountPendingApprovalException when account is PENDING_APPROVAL")
-    void authenticateGoogle_PendingApproval_ThrowsAccountPendingApprovalException() throws Exception {
+    void authenticateGoogle_PendingApproval_ThrowsAccountPendingApprovalException() {
         GoogleAuthRequest request = new GoogleAuthRequest("valid-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("pending@partner.lk", "google-sub-pending", "Pending Merchant", true);
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "google-sub-pending", "pending@partner.lk", "Pending Merchant");
 
-        when(googleIdTokenVerifier.verify("valid-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("valid-token")).thenReturn(profile);
 
         User pendingUser = User.builder()
                 .id(UUID.randomUUID())
@@ -528,11 +494,11 @@ class AuthServiceTest {
 
     @Test
     @DisplayName("Google OAuth throws AccountSuspendedException when account is SUSPENDED")
-    void authenticateGoogle_Suspended_ThrowsAccountSuspendedException() throws Exception {
+    void authenticateGoogle_Suspended_ThrowsAccountSuspendedException() {
         GoogleAuthRequest request = new GoogleAuthRequest("valid-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("suspended@swiftdrop.lk", "google-sub-suspended", "Suspended User", true);
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "google-sub-suspended", "suspended@swiftdrop.lk", "Suspended User");
 
-        when(googleIdTokenVerifier.verify("valid-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("valid-token")).thenReturn(profile);
 
         User suspendedUser = User.builder()
                 .id(UUID.randomUUID())
@@ -551,11 +517,11 @@ class AuthServiceTest {
 
     @Test
     @DisplayName("Google OAuth throws AccountRejectedException with statusReason when account is REJECTED")
-    void authenticateGoogle_Rejected_ThrowsAccountRejectedException() throws Exception {
+    void authenticateGoogle_Rejected_ThrowsAccountRejectedException() {
         GoogleAuthRequest request = new GoogleAuthRequest("valid-token");
-        GoogleIdToken googleIdToken = createMockGoogleIdToken("rejected@rider.lk", "google-sub-rejected", "Rejected Courier", true);
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "google-sub-rejected", "rejected@rider.lk", "Rejected Courier");
 
-        when(googleIdTokenVerifier.verify("valid-token")).thenReturn(googleIdToken);
+        when(googleTokenVerifier.verify("valid-token")).thenReturn(profile);
 
         User rejectedUser = User.builder()
                 .id(UUID.randomUUID())
@@ -791,5 +757,216 @@ class AuthServiceTest {
 
         AccountRejectedException ex = assertThrows(AccountRejectedException.class, () -> authService.authenticateFacebook(request));
         assertTrue(ex.getMessage().contains("Vehicle registration document expired."));
+    }
+
+    @Test
+    @DisplayName("Merchant registration fails when email is already registered")
+    void registerMerchant_DuplicateEmail_ThrowsException() {
+        MerchantRegisterRequest request = new MerchantRegisterRequest(
+                "Daraz LK", "merchant@daraz.lk", "Password123!", "+94771112233",
+                "Daraz Online Pvt Ltd", "PV00123456", "https://daraz.lk/webhook"
+        );
+        when(userRepository.existsByEmail("merchant@daraz.lk")).thenReturn(true);
+
+        assertThrows(EmailAlreadyExistsException.class, () -> authService.registerMerchant(request));
+    }
+
+    @Test
+    @DisplayName("Merchant registration fails when business registration number is already registered")
+    void registerMerchant_DuplicateRegistrationNumber_ThrowsException() {
+        MerchantRegisterRequest request = new MerchantRegisterRequest(
+                "Daraz LK", "merchant@daraz.lk", "Password123!", "+94771112233",
+                "Daraz Online Pvt Ltd", "PV00123456", "https://daraz.lk/webhook"
+        );
+        when(userRepository.existsByEmail("merchant@daraz.lk")).thenReturn(false);
+        when(merchantRepository.existsByRegistrationNumber("PV00123456")).thenReturn(true);
+
+        assertThrows(EmailAlreadyExistsException.class, () -> authService.registerMerchant(request));
+    }
+
+    @Test
+    @DisplayName("Courier registration fails when email is already registered")
+    void registerCourier_DuplicateEmail_ThrowsException() {
+        CourierRegisterRequest request = new CourierRegisterRequest(
+                "Kasun Rider", "courier@swiftdrop.lk", "Password123!", "+94770001122",
+                VehicleType.MOTORCYCLE, "BBD-1234", 1
+        );
+        when(userRepository.existsByEmail("courier@swiftdrop.lk")).thenReturn(true);
+
+        assertThrows(EmailAlreadyExistsException.class, () -> authService.registerCourier(request));
+    }
+
+    @Test
+    @DisplayName("Courier registration fails when license plate is already registered")
+    void registerCourier_DuplicateLicensePlate_ThrowsException() {
+        CourierRegisterRequest request = new CourierRegisterRequest(
+                "Kasun Rider", "courier@swiftdrop.lk", "Password123!", "+94770001122",
+                VehicleType.MOTORCYCLE, "BBD-1234", 1
+        );
+        when(userRepository.existsByEmail("courier@swiftdrop.lk")).thenReturn(false);
+        when(courierRepository.existsByLicensePlate("BBD-1234")).thenReturn(true);
+
+        assertThrows(EmailAlreadyExistsException.class, () -> authService.registerCourier(request));
+    }
+
+    @Test
+    @DisplayName("Login with ROLE_COURIER loads courierId into AuthResponse")
+    void login_CourierUser_LoadsCourierId() {
+        LoginRequest request = new LoginRequest("courier@swiftdrop.lk", "Password123!");
+        UUID userId = UUID.randomUUID();
+        UUID courierId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .email("courier@swiftdrop.lk")
+                .fullName("Courier User")
+                .role(courierRole)
+                .status(UserStatus.ACTIVE)
+                .build();
+
+        Courier courier = Courier.builder().id(courierId).user(user).build();
+
+        when(authenticationManager.authenticate(any())).thenReturn(mock(Authentication.class));
+        when(userRepository.findByEmail("courier@swiftdrop.lk")).thenReturn(Optional.of(user));
+        when(courierRepository.findByUserId(userId)).thenReturn(Optional.of(courier));
+        when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(900000L);
+        when(jwtTokenProvider.generateAccessToken(any(UserPrincipal.class))).thenReturn("access-token-courier");
+        when(refreshTokenService.createRefreshToken(user)).thenReturn("refresh-token-courier");
+
+        AuthResponse response = authService.login(request);
+        assertNotNull(response);
+        assertEquals("ROLE_COURIER", response.role());
+    }
+
+    @Test
+    @DisplayName("Login with ROLE_MERCHANT loads merchantId into AuthResponse")
+    void login_MerchantUser_LoadsMerchantId() {
+        LoginRequest request = new LoginRequest("merchant@swiftdrop.lk", "Password123!");
+        UUID userId = UUID.randomUUID();
+        UUID merchantId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .email("merchant@swiftdrop.lk")
+                .fullName("Merchant User")
+                .role(merchantRole)
+                .status(UserStatus.ACTIVE)
+                .build();
+
+        Merchant merchant = Merchant.builder().id(merchantId).user(user).build();
+
+        when(authenticationManager.authenticate(any())).thenReturn(mock(Authentication.class));
+        when(userRepository.findByEmail("merchant@swiftdrop.lk")).thenReturn(Optional.of(user));
+        when(merchantRepository.findByUserId(userId)).thenReturn(Optional.of(merchant));
+        when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(900000L);
+        when(jwtTokenProvider.generateAccessToken(any(UserPrincipal.class))).thenReturn("access-token-merchant");
+        when(refreshTokenService.createRefreshToken(user)).thenReturn("refresh-token-merchant");
+
+        AuthResponse response = authService.login(request);
+        assertNotNull(response);
+        assertEquals("ROLE_MERCHANT", response.role());
+    }
+
+    @Test
+    @DisplayName("Login rejected user with null statusReason uses default rejection message")
+    void login_Rejected_NullReason_UsesDefaultMessage() {
+        LoginRequest request = new LoginRequest("rejected@swiftdrop.lk", "Password123!");
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .email("rejected@swiftdrop.lk")
+                .role(courierRole)
+                .status(UserStatus.REJECTED)
+                .statusReason(null)
+                .build();
+
+        when(authenticationManager.authenticate(any())).thenReturn(mock(Authentication.class));
+        when(userRepository.findByEmail("rejected@swiftdrop.lk")).thenReturn(Optional.of(user));
+
+        AccountRejectedException ex = assertThrows(AccountRejectedException.class, () -> authService.login(request));
+        assertTrue(ex.getMessage().contains("Application rejected by administrator."));
+    }
+
+    @Test
+    @DisplayName("refreshToken for Courier and Merchant users issues new tokens")
+    void refreshToken_ActiveCourierAndMerchant_Success() {
+        RefreshTokenRequest refreshReq = new RefreshTokenRequest("valid-refresh-token");
+        UUID courierUserId = UUID.randomUUID();
+        UUID courierId = UUID.randomUUID();
+
+        User courierUser = User.builder()
+                .id(courierUserId)
+                .email("courier.refresh@swiftdrop.lk")
+                .role(courierRole)
+                .status(UserStatus.ACTIVE)
+                .build();
+
+        when(refreshTokenService.verifyAndRotate("valid-refresh-token"))
+                .thenReturn(new RefreshTokenService.RotatedToken(courierUser, "new-refresh"));
+        when(courierRepository.findByUserId(courierUserId)).thenReturn(Optional.of(Courier.builder().id(courierId).build()));
+        when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(900000L);
+        when(jwtTokenProvider.generateAccessToken(any(UserPrincipal.class))).thenReturn("new-access");
+
+        AuthResponse resp = authService.refreshToken(refreshReq);
+        assertNotNull(resp);
+        assertEquals("new-access", resp.accessToken());
+        assertEquals("new-refresh", resp.refreshToken());
+
+        // Merchant user
+        UUID merchantUserId = UUID.randomUUID();
+        User merchantUser = User.builder()
+                .id(merchantUserId)
+                .email("merchant.refresh@swiftdrop.lk")
+                .role(merchantRole)
+                .status(UserStatus.ACTIVE)
+                .build();
+
+        when(refreshTokenService.verifyAndRotate("merchant-token"))
+                .thenReturn(new RefreshTokenService.RotatedToken(merchantUser, "new-m-refresh"));
+        when(merchantRepository.findByUserId(merchantUserId)).thenReturn(Optional.of(Merchant.builder().id(UUID.randomUUID()).build()));
+
+        AuthResponse respM = authService.refreshToken(new RefreshTokenRequest("merchant-token"));
+        assertNotNull(respM);
+        assertEquals("new-m-refresh", respM.refreshToken());
+    }
+
+    @Test
+    @DisplayName("refreshToken for inactive user throws AccountPendingApprovalException")
+    void refreshToken_InactiveUser_ThrowsException() {
+        RefreshTokenRequest refreshReq = new RefreshTokenRequest("valid-refresh-token");
+        User inactiveUser = User.builder()
+                .id(UUID.randomUUID())
+                .email("pending@swiftdrop.lk")
+                .role(customerRole)
+                .status(UserStatus.PENDING_APPROVAL)
+                .build();
+
+        when(refreshTokenService.verifyAndRotate("valid-refresh-token"))
+                .thenReturn(new RefreshTokenService.RotatedToken(inactiveUser, "new-refresh"));
+
+        assertThrows(AccountPendingApprovalException.class, () -> authService.refreshToken(refreshReq));
+    }
+
+    @Test
+    @DisplayName("Google authentication with REJECTED user and null statusReason uses default rejection message")
+    void authenticateGoogle_Rejected_NullReason_UsesDefaultMessage() {
+        GoogleAuthRequest request = new GoogleAuthRequest("token");
+        SocialUserProfile profile = new SocialUserProfile(AuthProvider.GOOGLE, "sub-rej", "rej@gmail.com", "Rej");
+        when(googleTokenVerifier.verify("token")).thenReturn(profile);
+
+        User rejectedUser = User.builder()
+                .id(UUID.randomUUID())
+                .email("rej@gmail.com")
+                .role(customerRole)
+                .status(UserStatus.REJECTED)
+                .statusReason(null)
+                .authProvider(AuthProvider.GOOGLE)
+                .providerId("sub-rej")
+                .build();
+
+        when(userRepository.findByAuthProviderAndProviderId(AuthProvider.GOOGLE, "sub-rej"))
+                .thenReturn(Optional.of(rejectedUser));
+
+        AccountRejectedException ex = assertThrows(AccountRejectedException.class, () -> authService.authenticateGoogle(request));
+        assertTrue(ex.getMessage().contains("Application rejected by administrator."));
     }
 }
