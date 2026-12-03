@@ -46,6 +46,14 @@ export default function Step1RouteContacts({
     [formData.recipientPhone]
   );
 
+  const trimmedRecipientEmail = formData.recipientEmail.trim();
+  const isRecipientEmailValid = useMemo(
+    () =>
+      trimmedRecipientEmail.length === 0 ||
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedRecipientEmail),
+    [trimmedRecipientEmail]
+  );
+
   // Form completeness check
   const isFormValid = useMemo(() => {
     return (
@@ -54,11 +62,12 @@ export default function Step1RouteContacts({
       formData.senderAddress.trim().length >= 2 &&
       Boolean(formData.originZoneId) &&
       formData.recipientName.trim().length >= 2 &&
+      isRecipientEmailValid &&
       isRecipientPhoneValid &&
       formData.recipientAddress.trim().length >= 2 &&
       Boolean(formData.destinationZoneId)
     );
-  }, [formData, isSenderPhoneValid, isRecipientPhoneValid]);
+  }, [formData, isSenderPhoneValid, isRecipientPhoneValid, isRecipientEmailValid]);
 
   const zoneOptions = useMemo(
     () =>
@@ -102,7 +111,7 @@ export default function Step1RouteContacts({
         >
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-emerald-30 text-blue-600 flex items-center justify-center border border-blue-100/80">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100/80">
                 <MapPin className="w-4 h-4 text-blue-600" aria-hidden="true" />
               </div>
               <div>
@@ -171,7 +180,7 @@ export default function Step1RouteContacts({
         >
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-emerald-30 text-blue-600 flex items-center justify-center border border-emerald-100/80">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-blue-600 flex items-center justify-center border border-emerald-100/80">
                 <Navigation className="w-4 h-4 text-blue-600" aria-hidden="true" />
               </div>
               <div>
@@ -203,6 +212,11 @@ export default function Step1RouteContacts({
               value={formData.recipientEmail}
               onChange={(e) => onChange({ recipientEmail: e.target.value })}
               placeholder="e.g. recipient@example.com"
+              error={
+                !isRecipientEmailValid
+                  ? 'Please enter a valid email address (e.g. name@example.com).'
+                  : undefined
+              }
               helperText="Optional: used for delivery status notifications."
               leftIcon={<Mail className="w-4 h-4" />}
             />

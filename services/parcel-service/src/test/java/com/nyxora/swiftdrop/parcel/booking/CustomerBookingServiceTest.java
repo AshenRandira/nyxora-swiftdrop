@@ -4,6 +4,7 @@ import com.nyxora.swiftdrop.parcel.booking.config.RabbitMqConfig;
 import com.nyxora.swiftdrop.parcel.booking.dto.BookingResponse;
 import com.nyxora.swiftdrop.parcel.booking.dto.CustomerBookingRequest;
 import com.nyxora.swiftdrop.parcel.booking.event.ParcelCreatedEvent;
+import com.nyxora.swiftdrop.parcel.courier.event.ParcelStatusUpdatedEvent;
 import com.nyxora.swiftdrop.parcel.domain.entity.DeliveryZone;
 import com.nyxora.swiftdrop.parcel.domain.entity.Parcel;
 import com.nyxora.swiftdrop.parcel.domain.entity.ParcelStatusHistory;
@@ -233,6 +234,11 @@ class CustomerBookingServiceTest {
                 eq(RabbitMqConfig.PARCEL_EVENTS_EXCHANGE),
                 eq(RabbitMqConfig.ROUTING_KEY_PARCEL_CREATED),
                 any(ParcelCreatedEvent.class)
+        );
+        verify(rabbitTemplate, times(1)).convertAndSend(
+                eq(RabbitMqConfig.SWIFTDROP_EVENTS_TOPIC),
+                eq(RabbitMqConfig.ROUTING_KEY_PARCEL_CREATED),
+                any(ParcelStatusUpdatedEvent.class)
         );
     }
 

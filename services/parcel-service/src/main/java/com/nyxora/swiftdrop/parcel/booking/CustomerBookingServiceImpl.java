@@ -4,6 +4,7 @@ import com.nyxora.swiftdrop.parcel.booking.config.RabbitMqConfig;
 import com.nyxora.swiftdrop.parcel.booking.dto.BookingResponse;
 import com.nyxora.swiftdrop.parcel.booking.dto.CustomerBookingRequest;
 import com.nyxora.swiftdrop.parcel.booking.event.ParcelCreatedEvent;
+import com.nyxora.swiftdrop.parcel.courier.event.ParcelStatusUpdatedEvent;
 import com.nyxora.swiftdrop.parcel.domain.entity.DeliveryZone;
 import com.nyxora.swiftdrop.parcel.domain.entity.Parcel;
 import com.nyxora.swiftdrop.parcel.domain.entity.ParcelStatusHistory;
@@ -106,6 +107,7 @@ public class CustomerBookingServiceImpl implements CustomerBookingService {
                 .weightKg(request.getWeightKg())
                 .parcelSize(request.getParcelSize())
                 .estimatedFee(quote.getTotalFee())
+                .discountAmount(quote.getDiscountAmount())
                 .currentStatus(ParcelStatus.CREATED)
                 .build();
 
@@ -184,6 +186,30 @@ public class CustomerBookingServiceImpl implements CustomerBookingService {
                     RabbitMqConfig.PARCEL_EVENTS_EXCHANGE,
                     RabbitMqConfig.ROUTING_KEY_PARCEL_CREATED,
                     event
+            );
+
+            ParcelStatusUpdatedEvent topicEvent = ParcelStatusUpdatedEvent.builder()
+                    .eventId(UUID.randomUUID())
+                    .eventType("PARCEL_CREATED")
+                    .parcelId(parcel.getId())
+                    .trackingNumber(parcel.getTrackingNumber())
+                    .previousStatus(null)
+                    .currentStatus(ParcelStatus.CREATED.name())
+                    .status(ParcelStatus.CREATED.name())
+                    .merchantId(parcel.getMerchantId())
+                    .senderUserId(parcel.getSenderUserId())
+                    .senderEmail(parcel.getSenderEmail())
+                    .recipientName(parcel.getRecipientName())
+                    .recipientEmail(parcel.getRecipientEmail())
+                    .recipientPhone(parcel.getRecipientPhone())
+                    .deliveryNote("Parcel delivery booking initiated by customer.")
+                    .timestamp(parcel.getCreatedAt() != null ? parcel.getCreatedAt() : Instant.now())
+                    .build();
+
+            rabbitTemplate.convertAndSend(
+                    RabbitMqConfig.SWIFTDROP_EVENTS_TOPIC,
+                    RabbitMqConfig.ROUTING_KEY_PARCEL_CREATED,
+                    topicEvent
             );
             log.debug("Published parcel.created domain event to RabbitMQ for trackingNumber={}", parcel.getTrackingNumber());
         } catch (Exception ex) {

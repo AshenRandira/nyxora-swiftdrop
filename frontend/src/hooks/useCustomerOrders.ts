@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import axios from 'axios';
 import {
   CustomerOrderQuery,
   OrderStatusFilter,
@@ -105,8 +106,15 @@ export function useCustomerOrders() {
       const result = await getCustomerOrders(query);
       setPagedData(result);
     } catch (err: unknown) {
+      const apiDetail = axios.isAxiosError(err)
+        ? (err.response?.data as { detail?: string; message?: string } | undefined)?.detail ||
+          (err.response?.data as { detail?: string; message?: string } | undefined)?.message
+        : undefined;
       const errMsg =
-        err instanceof Error ? err.message : 'Unable to retrieve shipment history. Please try again.';
+        apiDetail ||
+        (err instanceof Error
+          ? err.message
+          : 'Unable to retrieve shipment history. Please try again.');
       setError(errMsg);
       toast.error(errMsg);
     } finally {
@@ -160,7 +168,7 @@ export function useCustomerOrders() {
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `SwiftDrop_Receipt_${order.trackingNumber || parcelId}.pdf`;
+        link.download = `SwiftDrop-Receipt-${order.trackingNumber || parcelId}.pdf`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -168,13 +176,31 @@ export function useCustomerOrders() {
 
         toast.success(`Receipt for ${order.trackingNumber} downloaded successfully.`);
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to download receipt PDF.';
+        const apiDetail = axios.isAxiosError(err) && !(err.response?.data instanceof Blob)
+          ? (err.response?.data as { detail?: string; message?: string } | undefined)?.detail ||
+            (err.response?.data as { detail?: string; message?: string } | undefined)?.message
+          : undefined;
+        const msg =
+          apiDetail ||
+          (err instanceof Error ? err.message : 'Failed to download receipt PDF.');
         toast.error(msg);
       } finally {
         setReceiptLoadingMap((prev) => ({ ...prev, [parcelId]: false }));
       }
     },
     [receiptLoadingMap, toast]
+  );
+
+  const handlePageChange = useCallback(
+    (newPage: number) => {
+      const minClamped = Math.max(0, newPage);
+      const maxClamped =
+        pagedData.totalPages > 0
+          ? Math.min(minClamped, pagedData.totalPages - 1)
+          : 0;
+      setPage(maxClamped);
+    },
+    [pagedData.totalPages]
   );
 
   return {
@@ -193,7 +219,7 @@ export function useCustomerOrders() {
     error,
     receiptLoadingMap,
     selectedOrder,
-    setPage,
+    setPage: handlePageChange,
     setPageSize: handlePageSizeChange,
     setStatusFilter: handleStatusFilterChange,
     setSearchQuery: handleSearchChange,

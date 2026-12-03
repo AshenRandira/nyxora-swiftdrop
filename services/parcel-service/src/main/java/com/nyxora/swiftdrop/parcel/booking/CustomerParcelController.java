@@ -10,6 +10,7 @@ import com.nyxora.swiftdrop.parcel.history.dto.PagedOrderResponse;
 import com.nyxora.swiftdrop.parcel.merchant.MerchantIdentity;
 import com.nyxora.swiftdrop.parcel.pricing.ParcelQuoteRequest;
 import com.nyxora.swiftdrop.parcel.pricing.ParcelQuoteResponse;
+import com.nyxora.swiftdrop.parcel.pricing.QuoteTier;
 import com.nyxora.swiftdrop.parcel.receipt.ParcelReceiptService;
 import com.nyxora.swiftdrop.parcel.tracking.ParcelTrackingService;
 import com.nyxora.swiftdrop.parcel.tracking.dto.ParcelTrackingResponse;
@@ -27,10 +28,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -80,8 +84,26 @@ public class CustomerParcelController {
         public ResponseEntity<BookingResponse> bookParcel(
                         @Parameter(description = "Authenticated user UUID injected by API Gateway", required = true) @RequestHeader("X-User-Id") UUID senderUserId,
                         @RequestHeader(value = "X-User-Email", required = false) String senderEmail,
+                        @Parameter(hidden = true) @RequestHeader(value = MerchantIdentity.HEADER, required = false) String merchantIdHeader,
+                        Authentication authentication,
                         @Valid @RequestBody CustomerBookingRequest request) {
                 log.info("Processing parcel booking request for senderUserId={}", senderUserId);
+                Collection<? extends GrantedAuthority> authorities = authentication != null
+                                ? authentication.getAuthorities()
+                                : null;
+                boolean isAdmin = hasRole(authorities, "ROLE_ADMIN");
+                boolean isMerchant = hasRole(authorities, "ROLE_MERCHANT");
+
+                if (!isMerchant && !isAdmin) {
+                        if (request.getTier() == QuoteTier.MERCHANT) {
+                                throw new AccessDeniedException(
+                                                "Corporate merchant pricing tier is restricted to merchant accounts.");
+                        }
+                        request.setMerchantId(null);
+                } else if (isMerchant && !isAdmin && merchantIdHeader != null && !merchantIdHeader.isBlank()) {
+                        request.setMerchantId(MerchantIdentity.require(merchantIdHeader));
+                }
+
                 request.setSenderEmail(senderEmail);
                 BookingResponse response = customerBookingService.bookParcel(request, senderUserId);
                 return ResponseEntity.status(HttpStatus.CREATED).body(response);
@@ -112,11 +134,15 @@ public class CustomerParcelController {
         public ResponseEntity<byte[]> downloadReceiptPdf(
                         @PathVariable UUID id,
                         @Parameter(description = "Authenticated user UUID injected by API Gateway", required = true) @RequestHeader("X-User-Id") UUID senderUserId,
+                        @Parameter(hidden = true) @RequestHeader(value = MerchantIdentity.HEADER, required = false) String merchantIdHeader,
                         Authentication authentication) {
                 log.info("Processing receipt PDF download request for parcelId={}, requesterUserId={}", id,
                                 senderUserId);
+                UUID requesterMerchantId = (merchantIdHeader != null && !merchantIdHeader.isBlank())
+                                ? MerchantIdentity.require(merchantIdHeader)
+                                : null;
                 byte[] pdfBytes = parcelReceiptService.generateReceiptPdf(id, senderUserId,
-                                authentication.getAuthorities());
+                                requesterMerchantId, authentication.getAuthorities());
 
                 return ResponseEntity.ok()
                                 .header(HttpHeaders.CONTENT_DISPOSITION,
@@ -124,6 +150,10 @@ public class CustomerParcelController {
                                 .header(HttpHeaders.CACHE_CONTROL, "must-revalidate, post-check=0, pre-check=0")
                                 .contentType(MediaType.APPLICATION_PDF)
                                 .body(pdfBytes);
+        }
+
+        private boolean hasRole(Collection<? extends GrantedAuthority> authorities, String role) {
+                return authorities != null && authorities.stream().anyMatch(a -> role.equals(a.getAuthority()));
         }
 
         /**

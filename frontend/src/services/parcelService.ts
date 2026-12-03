@@ -166,7 +166,20 @@ export async function getCustomerOrders(
     }
   );
 
-  return response.data;
+  const raw = response.data;
+  const pageNumber = Number(raw.pageNumber ?? 0);
+  const totalPages = Number(raw.totalPages ?? 0);
+  const isFirst = raw.first ?? raw.isFirst ?? pageNumber <= 0;
+  const isLast =
+    raw.last ?? raw.isLast ?? (totalPages <= 1 || pageNumber >= totalPages - 1);
+
+  return {
+    ...raw,
+    pageNumber,
+    totalPages,
+    isFirst,
+    isLast,
+  };
 }
 
 /**

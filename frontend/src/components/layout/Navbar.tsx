@@ -57,6 +57,20 @@ export default function Navbar({ user, onMenuClick }: NavbarProps) {
         color: 'text-amber-600',
       };
     }
+    if (pathname.startsWith('/customer/history') || pathname.startsWith('/customer/orders')) {
+      return {
+        section: 'CUSTOMER SERVICES',
+        page: 'SHIPMENT HISTORY',
+        color: 'text-emerald-600',
+      };
+    }
+    if (pathname.startsWith('/customer/track')) {
+      return {
+        section: 'CUSTOMER SERVICES',
+        page: 'TRACK PARCEL',
+        color: 'text-emerald-600',
+      };
+    }
     if (pathname.startsWith('/customer')) {
       return {
         section: 'CUSTOMER SERVICES',
