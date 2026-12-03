@@ -63,6 +63,8 @@ export interface PagedOrderResponse<T> {
   totalPages: number;
   isFirst: boolean;
   isLast: boolean;
+  first?: boolean;
+  last?: boolean;
 }
 
 /**

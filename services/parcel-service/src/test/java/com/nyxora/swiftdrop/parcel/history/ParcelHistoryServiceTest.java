@@ -137,6 +137,7 @@ class ParcelHistoryServiceTest {
         when(parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.OUT_FOR_DELIVERY)).thenReturn(2L);
         when(parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.DELIVERED)).thenReturn(18L);
         when(parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.FAILED)).thenReturn(1L);
+        when(parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.RETURNED_TO_SENDER)).thenReturn(2L);
         when(parcelRepository.sumDiscountAmountByMerchantId(merchantId)).thenReturn(new BigDecimal("1830.00"));
         mockParcel.setDiscountAmount(new BigDecimal("91.50"));
 
@@ -146,7 +147,7 @@ class ParcelHistoryServiceTest {
         assertThat(response.getTotalOrders()).isEqualTo(25L);
         assertThat(response.getInTransitCount()).isEqualTo(6L); // 4 IN_TRANSIT + 2 OUT_FOR_DELIVERY
         assertThat(response.getDeliveredCount()).isEqualTo(18L);
-        assertThat(response.getFailedCount()).isEqualTo(1L);
+        assertThat(response.getFailedCount()).isEqualTo(3L); // 1 FAILED + 2 RETURNED_TO_SENDER
         assertThat(response.getTotalSavings()).isEqualByComparingTo("1830.00");
         assertThat(response.getOrders().getContent()).hasSize(1);
         assertThat(response.getOrders().getContent().get(0).getTrackingNumber()).isEqualTo("SD-20261107-7K9P2X");

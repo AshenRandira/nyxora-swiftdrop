@@ -4,6 +4,7 @@ import com.nyxora.swiftdrop.common.security.util.PiiMaskingUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -113,6 +114,16 @@ public class GlobalExceptionHandler {
         problem.setTitle("Validation Failed");
         problem.setDetail("One or more fields failed validation.");
         problem.setProperty("fieldErrors", fieldErrors);
+        return problem;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        log.warn("Malformed request body: {}", PiiMaskingUtil.maskText(ex.getMessage()));
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "Request body is missing, malformed JSON, or contains an invalid enum or field value.");
+        problem.setTitle("Malformed Request Body");
         return problem;
     }
 

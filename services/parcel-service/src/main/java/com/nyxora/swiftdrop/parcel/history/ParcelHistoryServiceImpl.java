@@ -89,7 +89,8 @@ public class ParcelHistoryServiceImpl implements ParcelHistoryService {
         long inTransitCount = parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.IN_TRANSIT)
                 + parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.OUT_FOR_DELIVERY);
         long deliveredCount = parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.DELIVERED);
-        long failedCount = parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.FAILED);
+        long failedCount = parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.FAILED)
+                + parcelRepository.countByMerchantIdAndCurrentStatus(merchantId, ParcelStatus.RETURNED_TO_SENDER);
         BigDecimal totalSavings = parcelRepository.sumDiscountAmountByMerchantId(merchantId);
 
         return MerchantOrderHistoryResponse.builder()

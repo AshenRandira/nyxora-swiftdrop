@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import Link from 'next/link';
 import {
   X,
   Copy,
@@ -12,6 +13,7 @@ import {
   Phone,
   ArrowRight,
   ShieldCheck,
+  Navigation,
 } from 'lucide-react';
 import { OrderSummary } from '@/types/order';
 import OrderHistoryStatusBadge from './OrderHistoryStatusBadge';
@@ -208,20 +210,30 @@ export default function OrderDetailModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-4 border-t border-slate-100 bg-slate-50/50">
           <Button variant="secondary" size="sm" onClick={onClose}>
             Close
           </Button>
 
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => onDownloadReceipt(order)}
-            loading={isDownloadingReceipt}
-            leftIcon={<FileText className="w-4 h-4" />}
-          >
-            Download PDF Receipt
-          </Button>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/customer/track?code=${encodeURIComponent(order.trackingNumber)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <Navigation className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Track Live</span>
+            </Link>
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onDownloadReceipt(order)}
+              loading={isDownloadingReceipt}
+              leftIcon={<FileText className="w-4 h-4" />}
+            >
+              Download PDF Receipt
+            </Button>
+          </div>
         </div>
       </div>
     </div>

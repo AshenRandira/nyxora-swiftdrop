@@ -85,7 +85,7 @@ public class PdfReceiptGenerator {
             addHandoverSignoff(document);
 
             // 7. Security Guarantee, Terms of Carriage & Verification Footer
-            addFooter(document);
+            addFooter(document, parcel.getTrackingNumber());
 
             document.close();
             return baos.toByteArray();
@@ -133,7 +133,7 @@ public class PdfReceiptGenerator {
         leftCell.setBorder(Rectangle.NO_BORDER);
         leftCell.addElement(new Paragraph("SWIFTDROP LOGISTICS", brandFont));
         leftCell.addElement(new Paragraph("Smart Island-Wide Express Logistics Platform", subtitleFont));
-        leftCell.addElement(new Paragraph("Colombo, Sri Lanka  \u2022  support@swiftdrop.lk  \u2022  xxxx", contactFont));
+        leftCell.addElement(new Paragraph("Colombo, Sri Lanka  \u2022  support@swiftdrop.lk  \u2022  +94 11 234 5678", contactFont));
         headerTable.addCell(leftCell);
 
         // Right Column: Document Classification & Timestamp
@@ -362,7 +362,7 @@ public class PdfReceiptGenerator {
         document.add(table);
     }
 
-    private void addFooter(Document document) throws DocumentException {
+    private void addFooter(Document document, String trackingNumber) throws DocumentException {
         // Structured footer panel matching enterprise carrier waybills (DHL / FedEx)
         PdfPTable footerTable = new PdfPTable(2);
         footerTable.setWidthPercentage(100);
@@ -413,12 +413,12 @@ public class PdfReceiptGenerator {
 
         Paragraph s1 = new Paragraph();
         s1.add(new Phrase("24/7 Dispatch Desk: ", bulletTitleFont));
-        s1.add(new Phrase("xxxx", linkFont));
+        s1.add(new Phrase("+94 11 234 5678", linkFont));
         supportCell.addElement(s1);
 
         Paragraph s2 = new Paragraph();
         s2.add(new Phrase("Consignment Tracking: ", bulletTitleFont));
-        s2.add(new Phrase("xxxx", linkFont));
+        s2.add(new Phrase("swiftdrop.lk/track/" + trackingNumber, linkFont));
         supportCell.addElement(s2);
 
         Paragraph s3 = new Paragraph();

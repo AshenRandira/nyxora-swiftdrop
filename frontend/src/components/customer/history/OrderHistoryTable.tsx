@@ -1,12 +1,14 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Copy,
   ArrowRight,
   Eye,
   FileDown,
   Calendar,
+  Navigation,
 } from 'lucide-react';
 import { OrderSummary } from '@/types/order';
 import OrderHistoryStatusBadge from './OrderHistoryStatusBadge';
@@ -63,9 +65,13 @@ export default function OrderHistoryTable({
                     {/* Tracking Number */}
                     <td className="py-4 pl-6 pr-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                        <Link
+                          href={`/customer/track?code=${encodeURIComponent(order.trackingNumber)}`}
+                          className="font-mono font-bold text-slate-900 hover:text-blue-600 group-hover:text-blue-600 transition-colors hover:underline"
+                          title="Track live shipment"
+                        >
                           {order.trackingNumber}
-                        </span>
+                        </Link>
                         <button
                           type="button"
                           onClick={() => onCopyTracking(order.trackingNumber)}
@@ -122,6 +128,15 @@ export default function OrderHistoryTable({
                     {/* Quick Actions */}
                     <td className="py-4 pr-6 pl-4 whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/customer/track?code=${encodeURIComponent(order.trackingNumber)}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 transition-colors"
+                          title="Track parcel live"
+                        >
+                          <Navigation className="w-3.5 h-3.5" />
+                          <span>Track</span>
+                        </Link>
+
                         <button
                           type="button"
                           onClick={() => onOpenDetail(order)}
@@ -175,9 +190,12 @@ export default function OrderHistoryTable({
               {/* Card Header: Tracking & Status */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-xs font-bold text-slate-900">
+                  <Link
+                    href={`/customer/track?code=${encodeURIComponent(order.trackingNumber)}`}
+                    className="font-mono text-xs font-bold text-slate-900 hover:text-blue-600 hover:underline"
+                  >
                     {order.trackingNumber}
-                  </span>
+                  </Link>
                   <button
                     type="button"
                     onClick={() => onCopyTracking(order.trackingNumber)}

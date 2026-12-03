@@ -67,5 +67,27 @@ class PdfReceiptGeneratorTest {
         String header = new String(pdfBytes, 0, 5, StandardCharsets.US_ASCII);
         assertThat(header).isEqualTo("%PDF-");
     }
+
+    @Test
+    @DisplayName("Generates a valid PDF when optional fields (zones, timestamp, senderUserId, estimatedFee) are null")
+    void generateReceipt_withNullOptionalFields_returnsValidPdfBytes() {
+        Parcel minimalParcel = Parcel.builder()
+                .id(UUID.randomUUID())
+                .trackingNumber("SD-20261203-MIN001")
+                .pickupAddress("Colombo")
+                .dropoffAddress("Kandy")
+                .recipientName("Nimal")
+                .recipientPhone("0771234567")
+                .weightKg(new BigDecimal("1.00"))
+                .parcelSize(ParcelSize.SMALL)
+                .currentStatus(ParcelStatus.CREATED)
+                .build();
+
+        byte[] pdfBytes = generator.generateReceipt(minimalParcel);
+
+        assertThat(pdfBytes).isNotNull();
+        assertThat(pdfBytes.length).isGreaterThan(1000);
+        assertThat(new String(pdfBytes, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+    }
 }
 
