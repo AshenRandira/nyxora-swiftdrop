@@ -32,6 +32,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Collection;
@@ -88,9 +89,7 @@ public class CustomerParcelController {
                         Authentication authentication,
                         @Valid @RequestBody CustomerBookingRequest request) {
                 log.info("Processing parcel booking request for senderUserId={}", senderUserId);
-                Collection<? extends GrantedAuthority> authorities = authentication != null
-                                ? authentication.getAuthorities()
-                                : null;
+                Collection<? extends GrantedAuthority> authorities = authentication.getAuthorities();
                 boolean isAdmin = hasRole(authorities, "ROLE_ADMIN");
                 boolean isMerchant = hasRole(authorities, "ROLE_MERCHANT");
 
@@ -100,8 +99,11 @@ public class CustomerParcelController {
                                                 "Corporate merchant pricing tier is restricted to merchant accounts.");
                         }
                         request.setMerchantId(null);
-                } else if (isMerchant && !isAdmin && merchantIdHeader != null && !merchantIdHeader.isBlank()) {
-                        request.setMerchantId(MerchantIdentity.require(merchantIdHeader));
+                } else if (isMerchant && !isAdmin) {
+                        UUID verifiedMerchantId = parseOptionalMerchantId(merchantIdHeader);
+                        if (verifiedMerchantId != null) {
+                                request.setMerchantId(verifiedMerchantId);
+                        }
                 }
 
                 request.setSenderEmail(senderEmail);
@@ -138,9 +140,7 @@ public class CustomerParcelController {
                         Authentication authentication) {
                 log.info("Processing receipt PDF download request for parcelId={}, requesterUserId={}", id,
                                 senderUserId);
-                UUID requesterMerchantId = (merchantIdHeader != null && !merchantIdHeader.isBlank())
-                                ? MerchantIdentity.require(merchantIdHeader)
-                                : null;
+                UUID requesterMerchantId = parseOptionalMerchantId(merchantIdHeader);
                 byte[] pdfBytes = parcelReceiptService.generateReceiptPdf(id, senderUserId,
                                 requesterMerchantId, authentication.getAuthorities());
 
@@ -153,7 +153,11 @@ public class CustomerParcelController {
         }
 
         private boolean hasRole(Collection<? extends GrantedAuthority> authorities, String role) {
-                return authorities != null && authorities.stream().anyMatch(a -> role.equals(a.getAuthority()));
+                return authorities.stream().anyMatch(a -> role.equals(a.getAuthority()));
+        }
+
+        private UUID parseOptionalMerchantId(String merchantIdHeader) {
+                return StringUtils.hasText(merchantIdHeader) ? MerchantIdentity.require(merchantIdHeader) : null;
         }
 
         /**

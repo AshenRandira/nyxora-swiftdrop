@@ -418,7 +418,7 @@ public class PdfReceiptGenerator {
 
         Paragraph s2 = new Paragraph();
         s2.add(new Phrase("Consignment Tracking: ", bulletTitleFont));
-        s2.add(new Phrase("swiftdrop.lk/track/" + (trackingNumber != null ? trackingNumber : ""), linkFont));
+        s2.add(new Phrase("swiftdrop.lk/track/" + trackingNumber, linkFont));
         supportCell.addElement(s2);
 
         Paragraph s3 = new Paragraph();

@@ -192,6 +192,7 @@ class CustomerBookingServiceTest {
     void bookParcel_success() {
         UUID parcelId = UUID.randomUUID();
         String trackingNumber = "SD-20261107-7K9P2X";
+        validRequest.setRecipientEmail("  recipient@example.com  ");
 
         when(deliveryZoneRepository.findById(1)).thenReturn(Optional.of(originZone));
         when(deliveryZoneRepository.findById(2)).thenReturn(Optional.of(destZone));
@@ -280,6 +281,47 @@ class CustomerBookingServiceTest {
         assertThat(response.getTrackingNumber()).isEqualTo(trackingNumber);
         verify(parcelRepository, times(1)).save(any(Parcel.class));
         verify(parcelStatusHistoryRepository, times(1)).save(any(ParcelStatusHistory.class));
+    }
+
+    @Test
+    @DisplayName("bookParcel defaults null tier to STANDARD, blank recipientEmail to null, and null createdAt to Instant.now")
+    void bookParcel_withNullTierBlankEmailAndNullCreatedAt_defaultsCleanly() {
+        UUID parcelId = UUID.randomUUID();
+        String trackingNumber = "SD-20261203-DEF001";
+        validRequest.setTier(null);
+        validRequest.setRecipientEmail("   ");
+
+        when(deliveryZoneRepository.findById(1)).thenReturn(Optional.of(originZone));
+        when(deliveryZoneRepository.findById(2)).thenReturn(Optional.of(destZone));
+        when(pricingEngine.calculateQuote(any(ParcelQuoteRequest.class))).thenReturn(mockQuote);
+        when(trackingNumberGenerator.generateUniqueTrackingNumber()).thenReturn(trackingNumber);
+
+        Parcel savedParcel = Parcel.builder()
+                .id(parcelId)
+                .trackingNumber(trackingNumber)
+                .senderUserId(senderUserId)
+                .originZone(originZone)
+                .destinationZone(destZone)
+                .pickupAddress(validRequest.getPickupAddress())
+                .dropoffAddress(validRequest.getDropoffAddress())
+                .recipientName(validRequest.getRecipientName())
+                .recipientEmail(null)
+                .recipientPhone(validRequest.getRecipientPhone())
+                .weightKg(validRequest.getWeightKg())
+                .parcelSize(validRequest.getParcelSize())
+                .estimatedFee(mockQuote.getTotalFee())
+                .currentStatus(ParcelStatus.CREATED)
+                .build();
+
+        org.mockito.ArgumentCaptor<Parcel> parcelCaptor = org.mockito.ArgumentCaptor.forClass(Parcel.class);
+        when(parcelRepository.save(parcelCaptor.capture())).thenReturn(savedParcel);
+
+        BookingResponse response = customerBookingService.bookParcel(validRequest, senderUserId);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getAppliedTier()).isEqualTo(QuoteTier.STANDARD);
+        assertThat(response.getCreatedAt()).isNotNull();
+        assertThat(parcelCaptor.getValue().getRecipientEmail()).isNull();
     }
 }
 
