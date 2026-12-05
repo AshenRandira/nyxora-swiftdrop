@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -126,9 +127,14 @@ export default function Sidebar({ user, isOpen, onClose }: SidebarProps) {
         {/* Brand Header */}
         <div className="flex items-center justify-between h-16 px-6 border-b border-slate-800/80">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shadow-md shadow-blue-500/20">
-              S
-            </div>
+            <Image
+              src="/images/swiftdrop-logo.png"
+              alt="SwiftDrop logo"
+              width={32}
+              height={32}
+              unoptimized
+              className="w-8 h-8 rounded-lg object-cover shrink-0 shadow-md shadow-blue-500/20 ring-1 ring-white/10"
+            />
             <div className="flex flex-col">
               <span className="font-bold tracking-tight text-white leading-none">SwiftDrop</span>
               <span className="text-[10px] text-blue-400 font-medium tracking-wider uppercase mt-1">

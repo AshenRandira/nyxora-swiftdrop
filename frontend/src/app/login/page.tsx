@@ -2,6 +2,7 @@
 
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   Mail,
@@ -195,9 +196,14 @@ function LoginForm() {
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         {/* Brand Logo & Name */}
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-blue-600 text-white font-bold text-xl shadow-lg shadow-blue-500/30 mb-3">
-          S
-        </div>
+        <Image
+          src="/images/swiftdrop-logo.png"
+          alt="SwiftDrop logo"
+          width={48}
+          height={48}
+          unoptimized
+          className="inline-block w-12 h-12 rounded-xl object-cover shadow-lg shadow-blue-500/25 mb-3"
+        />
         <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
           Sign In to SwiftDrop
         </h2>

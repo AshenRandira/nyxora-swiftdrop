@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -55,9 +56,14 @@ export default function HomePage() {
       {/* Top Bar */}
       <header className="h-16 bg-white border-b border-slate-200 px-6 sm:px-12 flex items-center justify-between shadow-2xs">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold text-lg flex items-center justify-center shadow-md shadow-blue-500/20">
-            S
-          </div>
+          <Image
+            src="/images/swiftdrop-logo.png"
+            alt="SwiftDrop logo"
+            width={36}
+            height={36}
+            unoptimized
+            className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-md shadow-blue-500/20"
+          />
           <span className="font-extrabold text-slate-900 tracking-tight text-lg">
             SwiftDrop
           </span>
