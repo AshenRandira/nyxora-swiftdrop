@@ -60,9 +60,6 @@ export default function Step4Confirmation({
         <h2 className="text-xl sm:text-2xl font-black tracking-tight">
           Delivery Successfully Booked!
         </h2>
-        <p className="text-xs sm:text-sm text-emerald-100 max-w-lg mx-auto">
-          Your parcel has been entered into the SwiftDrop dispatch network. A courier will be assigned shortly for doorstep pickup.
-        </p>
       </div>
 
       {/* Digital Printable Shipping Label (DHL / FedEx Style) */}

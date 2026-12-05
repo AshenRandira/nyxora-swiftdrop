@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Navigation,
   Mail,
+  Phone,
 } from 'lucide-react';
 import { BookingFormData, DeliveryZone } from '@/types/booking';
 import { SRI_LANKAN_PHONE_REGEX } from '@/constants/booking';
@@ -73,7 +74,9 @@ export default function Step1RouteContacts({
     () =>
       zones.map((z) => ({
         value: z.id,
-        label: `${z.zoneName} (${z.district} District)`,
+        label: z.zoneName.toLowerCase().includes(z.district.toLowerCase())
+          ? `${z.zoneName} (${z.zoneCode})`
+          : `${z.zoneName} · ${z.district}`,
       })),
     [zones]
   );
@@ -116,59 +119,59 @@ export default function Step1RouteContacts({
               </div>
               <div>
                 <h2 id="sender-card-title" className="text-sm font-bold text-slate-900">
-                  Sender (Pickup Point)
+                  Pickup (Sender)
                 </h2>
-                <p className="text-xs text-slate-500">Origin contact details for collection</p>
               </div>
             </div>
           </div>
 
-          <div className="space-y-3.5">
-            {/* Sender Name */}
-            <Input
-              id="senderName"
-              label="Sender Full Name"
-              required
-              value={formData.senderName}
-              onChange={(e) => onChange({ senderName: e.target.value })}
-              placeholder="e.g. Saman Kumara"
-              leftIcon={<User className="w-4 h-4" />}
-            />
+            <div className="space-y-4">
+              {/* Sender Name */}
+              <Input
+                id="senderName"
+                label="Full Name"
+                required
+                value={formData.senderName}
+                onChange={(e) => onChange({ senderName: e.target.value })}
+                placeholder="Saman Kumara"
+                leftIcon={<User className="w-4 h-4" />}
+              />
 
-            {/* Sender Phone */}
-            <PhoneInput
-              id="senderPhone"
-              label="Phone Number (Sri Lanka)"
-              required
-              value={formData.senderPhone}
-              onChange={(val) => onChange({ senderPhone: val })}
-              placeholder="07XXXXXXXX or +947XXXXXXXX"
-              helperText="Valid Sri Lankan mobile or landline (07XXXXXXXX or +94XXXXXXXXX)."
-            />
+              {/* Sender Phone */}
+              <PhoneInput
+                id="senderPhone"
+                label="Phone Number"
+                required
+                value={formData.senderPhone}
+                onChange={(val) => onChange({ senderPhone: val })}
+                placeholder="0771234567"
+                helperText=""
+                leftIcon={<Phone className="w-4 h-4" />}
+              />
 
-            {/* Origin Zone */}
-            <Select
-              id="originZoneId"
-              label="Origin Logistics Zone"
-              required
-              value={formData.originZoneId}
-              onChange={(e) => onChange({ originZoneId: e.target.value })}
-              options={zoneOptions}
-              loading={loadingZones}
-              leftIcon={<Building className="w-4 h-4" />}
-            />
+              {/* Origin Zone */}
+              <Select
+                id="originZoneId"
+                label="Origin Zone"
+                required
+                value={formData.originZoneId}
+                onChange={(e) => onChange({ originZoneId: e.target.value })}
+                options={zoneOptions}
+                loading={loadingZones}
+                leftIcon={<Building className="w-4 h-4" />}
+              />
 
-            {/* Pickup Address */}
-            <Input
-              id="senderAddress"
-              label="Pickup Street Address"
-              required
-              value={formData.senderAddress}
-              onChange={(e) => onChange({ senderAddress: e.target.value })}
-              placeholder="e.g. No. 45, Galle Road, Colombo 03"
-              leftIcon={<MapPin className="w-4 h-4" />}
-            />
-          </div>
+              {/* Pickup Address */}
+              <Input
+                id="senderAddress"
+                label="Pickup Address"
+                required
+                value={formData.senderAddress}
+                onChange={(e) => onChange({ senderAddress: e.target.value })}
+                placeholder="No. 45, Galle Road, Colombo 03"
+                leftIcon={<MapPin className="w-4 h-4" />}
+              />
+            </div>
         </section>
 
         {/* ================================================================= */}
@@ -185,76 +188,76 @@ export default function Step1RouteContacts({
               </div>
               <div>
                 <h2 id="recipient-card-title" className="text-sm font-bold text-slate-900">
-                  Recipient (Drop-off Destination)
+                  Drop-off (Recipient)
                 </h2>
-                <p className="text-xs text-slate-500">Receiver contact and delivery address</p>
               </div>
             </div>
           </div>
 
-          <div className="space-y-3.5">
-            {/* Recipient Name */}
-            <Input
-              id="recipientName"
-              label="Recipient Full Name"
-              required
-              value={formData.recipientName}
-              onChange={(e) => onChange({ recipientName: e.target.value })}
-              placeholder="e.g. Nadeesha Perera"
-              leftIcon={<User className="w-4 h-4" />}
-            />
+            <div className="space-y-4">
+              {/* Recipient Name */}
+              <Input
+                id="recipientName"
+                label="Full Name"
+                required
+                value={formData.recipientName}
+                onChange={(e) => onChange({ recipientName: e.target.value })}
+                placeholder="Nadeesha Perera"
+                leftIcon={<User className="w-4 h-4" />}
+              />
 
-            {/* Recipient Email */}
-            <Input
-              id="recipientEmail"
-              type="email"
-              label="Recipient Email"
-              value={formData.recipientEmail}
-              onChange={(e) => onChange({ recipientEmail: e.target.value })}
-              placeholder="e.g. recipient@example.com"
-              error={
-                !isRecipientEmailValid
-                  ? 'Please enter a valid email address (e.g. name@example.com).'
-                  : undefined
-              }
-              helperText="Optional: used for delivery status notifications."
-              leftIcon={<Mail className="w-4 h-4" />}
-            />
+              {/* Recipient Phone & Optional Email */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <PhoneInput
+                  id="recipientPhone"
+                  label="Phone Number"
+                  required
+                  value={formData.recipientPhone}
+                  onChange={(val) => onChange({ recipientPhone: val })}
+                  placeholder="0771234567"
+                  helperText=""
+                  leftIcon={<Phone className="w-4 h-4" />}
+                />
 
-            {/* Recipient Phone */}
-            <PhoneInput
-              id="recipientPhone"
-              label="Phone Number (Sri Lanka)"
-              required
-              value={formData.recipientPhone}
-              onChange={(val) => onChange({ recipientPhone: val })}
-              placeholder="07XXXXXXXX or +947XXXXXXXX"
-              helperText="Courier will call this number prior to doorstep delivery."
-            />
+                <Input
+                  id="recipientEmail"
+                  type="email"
+                  label="Email (Optional)"
+                  value={formData.recipientEmail}
+                  onChange={(e) => onChange({ recipientEmail: e.target.value })}
+                  placeholder="name@example.com"
+                  error={
+                    !isRecipientEmailValid
+                      ? 'Enter a valid email address.'
+                      : undefined
+                  }
+                  leftIcon={<Mail className="w-4 h-4" />}
+                />
+              </div>
 
-            {/* Destination Zone */}
-            <Select
-              id="destinationZoneId"
-              label="Destination Logistics Zone"
-              required
-              value={formData.destinationZoneId}
-              onChange={(e) => onChange({ destinationZoneId: e.target.value })}
-              options={zoneOptions}
-              loading={loadingZones}
-              leftIcon={<Building className="w-4 h-4" />}
-            />
+              {/* Destination Zone */}
+              <Select
+                id="destinationZoneId"
+                label="Destination Zone"
+                required
+                value={formData.destinationZoneId}
+                onChange={(e) => onChange({ destinationZoneId: e.target.value })}
+                options={zoneOptions}
+                loading={loadingZones}
+                leftIcon={<Building className="w-4 h-4" />}
+              />
 
-            {/* Delivery Address */}
-            <Input
-              id="recipientAddress"
-              label="Delivery Street Address"
-              required
-              value={formData.recipientAddress}
-              onChange={(e) => onChange({ recipientAddress: e.target.value })}
-              placeholder="e.g. 128/B, Kandy Road, Kadawatha"
-              leftIcon={<MapPin className="w-4 h-4" />}
-            />
-          </div>
+              {/* Delivery Address */}
+              <Input
+                id="recipientAddress"
+                label="Delivery Address"
+                required
+                value={formData.recipientAddress}
+                onChange={(e) => onChange({ recipientAddress: e.target.value })}
+                placeholder="128/B, Kandy Road, Kadawatha"
+                leftIcon={<MapPin className="w-4 h-4" />}
+              />
+            </div>
         </section>
       </div>
 

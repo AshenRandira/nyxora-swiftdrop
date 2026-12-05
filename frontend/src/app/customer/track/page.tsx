@@ -4,7 +4,6 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  ExternalLink,
   MapPin,
   Package,
   RefreshCw,
@@ -13,12 +12,9 @@ import {
 import AppShell from '@/components/layout/AppShell';
 import TrackingMilestoneStepper from '@/components/tracking/TrackingMilestoneStepper';
 import TrackingTimeline from '@/components/tracking/TrackingTimeline';
-import LiveConnectionBadge from '@/components/tracking/LiveConnectionBadge';
 import Spinner from '@/components/ui/Spinner';
 import { useParcelTracking } from '@/hooks/useParcelTracking';
 import { useParcelWebSocket } from '@/lib/websocket';
-import { getCustomerOrders } from '@/services/parcelService';
-import type { OrderSummary } from '@/types/order';
 import type { ParcelTrackingResponse, ParcelTrackingUpdate } from '@/types/tracking';
 
 function CustomerTrackViewer({
@@ -58,18 +54,18 @@ function CustomerTrackViewer({
         timeline: alreadyRecorded
           ? current.timeline
           : [
-              ...current.timeline,
-              {
-                status: update.currentStatus,
-                timestamp: update.timestamp,
-                deliveryNote: update.deliveryNote,
-              },
-            ],
+            ...current.timeline,
+            {
+              status: update.currentStatus,
+              timestamp: update.timestamp,
+              deliveryNote: update.deliveryNote,
+            },
+          ],
       };
     });
   }, []);
 
-  const connectionStatus = useParcelWebSocket(activeCode, handleLiveUpdate);
+  useParcelWebSocket(activeCode, handleLiveUpdate);
 
   if (loading) {
     return (
@@ -120,36 +116,18 @@ function CustomerTrackViewer({
       <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-xl sm:text-2xl font-mono font-extrabold text-slate-900 tracking-tight">
-                {tracking.trackingNumber}
-              </h2>
-              <LiveConnectionBadge status={connectionStatus} />
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Real-time shipment status and chronological milestone history
-            </p>
+            <h2 className="text-xl sm:text-2xl font-mono font-extrabold text-slate-900 tracking-tight">
+              {tracking.trackingNumber}
+            </h2>
           </div>
 
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
-            <div className="rounded-xl bg-blue-50 border border-blue-100 px-3.5 py-2 text-right">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-blue-600">
-                Current Status
-              </span>
-              <span className="text-xs font-extrabold text-slate-900">
-                {tracking.currentStatus.replaceAll('_', ' ')}
-              </span>
-            </div>
-
-            <Link
-              href={`/track/${encodeURIComponent(tracking.trackingNumber)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              <span>Shareable Public View</span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-            </Link>
+          <div className="rounded-xl bg-blue-50 border border-blue-100 px-3.5 py-2 text-right self-start sm:self-auto">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-blue-600">
+              Current Status
+            </span>
+            <span className="text-xs font-extrabold text-slate-900">
+              {tracking.currentStatus.replaceAll('_', ' ')}
+            </span>
           </div>
         </div>
 
@@ -186,36 +164,12 @@ function CustomerTrackContent() {
 
   const [inputCode, setInputCode] = useState<string>(initialCode);
   const [activeCode, setActiveCode] = useState<string>(initialCode);
-  const [recentOrders, setRecentOrders] = useState<OrderSummary[]>([]);
-  const [loadingRecent, setLoadingRecent] = useState<boolean>(true);
 
   useEffect(() => {
     const paramCode = (searchParams.get('code') ?? '').trim().toUpperCase();
     setInputCode(paramCode);
     setActiveCode(paramCode);
   }, [searchParams]);
-
-  useEffect(() => {
-    let mounted = true;
-    const loadRecent = async () => {
-      try {
-        const res = await getCustomerOrders({ page: 0, size: 5 });
-        if (mounted) {
-          setRecentOrders(res.content ?? []);
-        }
-      } catch {
-        // Recent shortcuts are optional convenience helpers
-      } finally {
-        if (mounted) {
-          setLoadingRecent(false);
-        }
-      }
-    };
-    void loadRecent();
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   const selectTrackingCode = useCallback(
     (code: string) => {
@@ -249,9 +203,6 @@ function CustomerTrackContent() {
             <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
               Track Parcel
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Monitor real-time delivery milestones with live WebSocket updates
-            </p>
           </div>
         </div>
 
@@ -263,8 +214,8 @@ function CustomerTrackContent() {
         </Link>
       </div>
 
-      {/* Search Card + Recent Orders Strip */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-4">
+      {/* Search Card */}
+      <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs">
         <form
           onSubmit={handleSearchSubmit}
           className="flex flex-col sm:flex-row gap-3"
@@ -288,35 +239,6 @@ function CustomerTrackContent() {
             <span>Track Shipment</span>
           </button>
         </form>
-
-        {/* Quick-select recent customer shipments */}
-        {!loadingRecent && recentOrders.length > 0 && (
-          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mr-1">
-              Recent Shipments:
-            </span>
-            {recentOrders.map((order) => {
-              const isSelected = activeCode === order.trackingNumber;
-              return (
-                <button
-                  key={order.parcelId}
-                  type="button"
-                  onClick={() => selectTrackingCode(order.trackingNumber)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-blue-50 border-blue-300 text-blue-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <span>{order.trackingNumber}</span>
-                  <span className="font-sans text-[10px] font-medium text-slate-500">
-                    ({order.destinationZoneName})
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </section>
 
       {/* Tracking Result or Prompt */}
@@ -332,8 +254,8 @@ function CustomerTrackContent() {
             Enter a tracking number to inspect live parcel progress
           </h2>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Select one of your recent shipments above or paste any SwiftDrop
-            tracking number to view milestones and real-time updates.
+            Enter any SwiftDrop tracking number above to view milestones and
+            real-time updates.
           </p>
         </div>
       )}
